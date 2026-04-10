@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAND STRIKE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@300;400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --neon: #00ffcc;
+    --neon2: #ff006e;
+    --neon3: #ffbe00;
+    --bg: #020818;
+    --panel: rgba(0,255,204,0.05);
+    --border: rgba(0,255,204,0.2);
+  }
+
+  body {
+    background: var(--bg);
+    font-family: 'Orbitron', monospace;
+    color: var(--neon);
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 배경 그리드 */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,204,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,204,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #wrapper {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    z-index: 1;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    background: linear-gradient(180deg, rgba(2,8,24,0.9) 0%, transparent 100%);
+  }
+
+  #title-hud {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    text-shadow: 0 0 20px var(--neon);
+  }
+
+  #score-display {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--neon3);
+    text-shadow: 0 0 20px var(--neon3);
+    letter-spacing: 2px;
+  }
+
+  #lives-display {
+    display: flex;
+    gap: 6px;
+    font-size: 22px;
+  }
+
+  .heart {
+    transition: all 0.3s;
+    filter: drop-shadow(0 0 8px #ff006e);
+  }
+  .heart.lost {
+    filter: none;
+    opacity: 0.2;
+  }
+
+  /* 게임 캔버스 영역 */
+  #game-area {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+
+  #video {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0.6;
+  }
+
+  #canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 스크린들 */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    background: rgba(2,8,24,0.92);
+    backdrop-filter: blur(8px);
+  }
+
+  .screen.hidden { display: none; }
+
+  .screen-title {
+    font-size: clamp(36px, 8vw, 72px);
+    font-weight: 900;
+    letter-spacing: 8px;
+    text-shadow: 0 0 40px var(--neon), 0 0 80px var(--neon);
+    margin-bottom: 12px;
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  .screen-sub {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px;
+    color: rgba(0,255,204,0.5);
+    letter-spacing: 2px;
+    margin-bottom: 48px;
+  }
+
+  .btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    padding: 16px 48px;
+    background: transparent;
+    border: 2px solid var(--neon);
+    color: var(--neon);
+    cursor: pointer;
+    position: relative;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    clip-path: polygon(12px 0%, 100% 0%, calc(100% - 12px) 100%, 0% 100%);
+  }
+
+  .btn:hover {
+    background: var(--neon);
+    color: var(--bg);
+    box-shadow: 0 0 40px var(--neon);
+  }
+
+  .stat-box {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 24px 48px;
+    margin-bottom: 32px;
+    text-align: center;
+    clip-path: polygon(16px 0%, 100% 0%, calc(100% - 16px) 100%, 0% 100%);
+  }
+
+  .stat-label {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: rgba(0,255,204,0.5);
+    margin-bottom: 8px;
+    font-family: 'Noto Sans KR', sans-serif;
+  }
+
+  .stat-value {
+    font-size: 48px;
+    font-weight: 900;
+    color: var(--neon3);
+    text-shadow: 0 0 20px var(--neon3);
+  }
+
+  /* 카메라 로딩 */
+  #loading-bar-wrap {
+    width: 240px;
+    height: 4px;
+    background: rgba(0,255,204,0.1);
+    margin-top: 24px;
+    overflow: hidden;
+  }
+  #loading-bar {
+    height: 100%;
+    background: var(--neon);
+    width: 0%;
+    animation: load 2s ease forwards;
+    box-shadow: 0 0 12px var(--neon);
+  }
+
+  /* 카운트다운 */
+  #countdown-num {
+    font-size: 120px;
+    font-weight: 900;
+    text-shadow: 0 0 60px var(--neon);
+    animation: countdown-pop 0.8s ease;
+  }
+
+  /* 레벨업 배너 */
+  #level-banner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 36px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: var(--neon3);
+    text-shadow: 0 0 40px var(--neon3);
+    z-index: 15;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #level-banner.show {
+    animation: banner-anim 1.5s ease forwards;
+  }
+
+  /* 콤보 표시 */
+  #combo-display {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--neon2);
+    text-shadow: 0 0 20px var(--neon2);
+    z-index: 15;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { text-shadow: 0 0 40px var(--neon), 0 0 80px var(--neon); }
+    50% { text-shadow: 0 0 60px var(--neon), 0 0 120px var(--neon), 0 0 200px var(--neon); }
+  }
+
+  @keyframes load {
+    0% { width: 0% }
+    100% { width: 100% }
+  }
+
+  @keyframes countdown-pop {
+    0% { transform: scale(1.5); opacity: 0; }
+    30% { opacity: 1; transform: scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  @keyframes banner-anim {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+    20% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+    70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -60%); }
+  }
+
+  /* 스캔라인 오버레이 */
+  #scanline {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* 하단 상태바 */
+  #status-bar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    z-index: 10;
+    padding: 12px 24px;
+    background: linear-gradient(0deg, rgba(2,8,24,0.9) 0%, transparent 100%);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: rgba(0,255,204,0.4);
+    font-family: 'Noto Sans KR', sans-serif;
+  }
+
+  #hand-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #hand-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #333;
+    transition: all 0.3s;
+  }
+  #hand-dot.detected {
+    background: var(--neon);
+    box-shadow: 0 0 12px var(--neon);
+    animation: blink 1s ease infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  #high-score-hud {
+    color: rgba(255,190,0,0.5);
+  }
+</style>
+</head>
+<body>
+
+<div id="scanline"></div>
+
+<div id="wrapper">
+  <div id="game-area">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="canvas"></canvas>
+
+    <!-- START SCREEN -->
+    <div class="screen" id="start-screen">
+      <div class="screen-title">HAND STRIKE</div>
+      <div class="screen-sub">손바닥으로 표적을 쳐라 — 서바이벌</div>
+      <div id="loading-status" style="color:rgba(0,255,204,0.5); font-size:12px; letter-spacing:3px; margin-bottom:8px; font-family:'Noto Sans KR',sans-serif;">카메라 초기화 중...</div>
+      <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+      <button class="btn" id="start-btn" style="margin-top:40px; display:none;" onclick="startCountdown()">START GAME</button>
+    </div>
+
+    <!-- COUNTDOWN SCREEN -->
+    <div class="screen hidden" id="countdown-screen">
+      <div id="countdown-num">3</div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div class="screen hidden" id="gameover-screen">
+      <div class="screen-title" style="color:var(--neon2); text-shadow: 0 0 40px var(--neon2);">GAME OVER</div>
+      <div class="stat-box" style="margin-top:32px;">
+        <div class="stat-label">FINAL SCORE</div>
+        <div class="stat-value" id="final-score">0</div>
+      </div>
+      <div class="stat-box" style="border-color:rgba(255,190,0,0.3);">
+        <div class="stat-label" style="color:rgba(255,190,0,0.5);">BEST SCORE</div>
+        <div class="stat-value" id="best-score-display" style="color:var(--neon3);">0</div>
+      </div>
+      <button class="btn" onclick="startCountdown()">RETRY</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div id="title-hud">HAND STRIKE</div>
+      <div id="score-display">SCORE: <span id="score-val">0</span></div>
+      <div id="lives-display">
+        <span class="heart" id="h1">❤️</span>
+        <span class="heart" id="h2">❤️</span>
+        <span class="heart" id="h3">❤️</span>
+      </div>
+    </div>
+
+    <div id="level-banner">⚡ SPEED UP!</div>
+    <div id="combo-display" id="combo-display"></div>
+
+    <div id="status-bar">
+      <div id="hand-status">
+        <div id="hand-dot"></div>
+        <span id="hand-label">손 인식 대기 중</span>
+      </div>
+      <div id="high-score-hud">BEST: <span id="hs-val">0</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// 게임 상태
+let gameState = 'start'; // start | countdown | playing | gameover
+let score = 0;
+let lives = 3;
+let bestScore = parseInt(localStorage.getItem('handstrike_best') || '0');
+let combo = 0;
+let targets = [];
+let particles = [];
+let palmX = -999, palmY = -999;
+let handDetected = false;
+let animFrame;
+let spawnTimer = null;
+let prevLevelThreshold = 0;
+
+// 난이도 테이블
+const LEVELS = [
+  { minScore: 0,  size: 75, lifetime: 3000, maxTargets: 1, spawnInterval: 2500 },
+  { minScore: 10, size: 60, lifetime: 2500, maxTargets: 2, spawnInterval: 2000 },
+  { minScore: 25, size: 48, lifetime: 2000, maxTargets: 2, spawnInterval: 1700 },
+  { minScore: 50, size: 36, lifetime: 1600, maxTargets: 3, spawnInterval: 1400 },
+  { minScore: 80, size: 28, lifetime: 1300, maxTargets: 3, spawnInterval: 1100 },
+];
+
+function getLevel() {
+  for (let i = LEVELS.length - 1; i >= 0; i--) {
+    if (score >= LEVELS[i].minScore) return LEVELS[i];
+  }
+  return LEVELS[0];
+}
+
+// 화면 크기 동기화
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// MediaPipe 초기화
+let handsReady = false;
+const hands = new Hands({
+  locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+});
+hands.setOptions({
+  maxNumHands: 1,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.7,
+  minTrackingConfidence: 0.6,
+});
+
+hands.onResults(onHandResults);
+
+function onHandResults(results) {
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    const lm = results.multiHandLandmarks[0];
+    // 손바닥 중심 = 0(손목) + 9(중지기저) 평균
+    const cx = (lm[0].x + lm[9].x) / 2;
+    const cy = (lm[0].y + lm[9].y) / 2;
+    // 좌우 반전 (mirror)
+    palmX = (1 - cx) * canvas.width;
+    palmY = cy * canvas.height;
+    handDetected = true;
+    document.getElementById('hand-dot').classList.add('detected');
+    document.getElementById('hand-label').textContent = '손 감지됨';
+  } else {
+    handDetected = false;
+    palmX = -999; palmY = -999;
+    document.getElementById('hand-dot').classList.remove('detected');
+    document.getElementById('hand-label').textContent = '손을 카메라에 보여주세요';
+  }
+}
+
+// 카메라 시작
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 1280, height: 720 } });
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      const camera = new Camera(video, {
+        onFrame: async () => { await hands.send({ image: video }); },
+        width: 1280, height: 720
+      });
+      camera.start();
+      handsReady = true;
+      document.getElementById('loading-status').textContent = '준비 완료!';
+      setTimeout(() => {
+        document.getElementById('start-btn').style.display = 'block';
+      }, 500);
+    };
+  } catch(e) {
+    document.getElementById('loading-status').textContent = '카메라 접근 실패. 권한을 허용해주세요.';
+  }
+}
+
+initCamera();
+document.getElementById('hs-val').textContent = bestScore;
+
+// 카운트다운
+function startCountdown() {
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('countdown-screen').classList.remove('hidden');
+
+  resetGame();
+  let count = 3;
+  const el = document.getElementById('countdown-num');
+
+  const tick = () => {
+    el.textContent = count;
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = 'countdown-pop 0.8s ease forwards';
+    count--;
+    if (count < 0) {
+      document.getElementById('countdown-screen').classList.add('hidden');
+      startGame();
+    } else {
+      setTimeout(tick, 900);
+    }
+  };
+  tick();
+}
+
+function resetGame() {
+  score = 0;
+  lives = 3;
+  combo = 0;
+  targets = [];
+  particles = [];
+  updateHUD();
+  [1,2,3].forEach(i => {
+    document.getElementById('h'+i).classList.remove('lost');
+  });
+}
+
+function startGame() {
+  gameState = 'playing';
+  scheduleSpawn();
+  gameLoop();
+}
+
+function scheduleSpawn() {
+  if (gameState !== 'playing') return;
+  const lv = getLevel();
+  spawnTarget();
+  spawnTimer = setTimeout(scheduleSpawn, lv.spawnInterval);
+}
+
+function spawnTarget() {
+  const lv = getLevel();
+  if (targets.length >= lv.maxTargets) return;
+  const margin = lv.size + 20;
+  const x = margin + Math.random() * (canvas.width - margin * 2);
+  const y = 100 + Math.random() * (canvas.height - 200);
+  targets.push({
+    x, y,
+    size: lv.size,
+    born: Date.now(),
+    lifetime: lv.lifetime,
+    hit: false,
+    hitTime: 0,
+    pulse: Math.random() * Math.PI * 2,
+  });
+}
+
+function updateHUD() {
+  document.getElementById('score-val').textContent = score;
+  document.getElementById('hs-val').textContent = bestScore;
+}
+
+function loseLife() {
+  lives--;
+  const hearts = ['h3','h2','h1'];
+  const idx = 3 - lives - 1;
+  if (hearts[idx]) document.getElementById(hearts[idx]).classList.add('lost');
+
+  // 화면 빨간 flash
+  flashScreen();
+
+  if (lives <= 0) {
+    endGame();
+  }
+}
+
+function flashScreen() {
+  canvas.style.boxShadow = 'inset 0 0 80px rgba(255,0,110,0.6)';
+  setTimeout(() => { canvas.style.boxShadow = ''; }, 300);
+}
+
+function endGame() {
+  gameState = 'gameover';
+  clearTimeout(spawnTimer);
+  cancelAnimationFrame(animFrame);
+  targets = [];
+
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem('handstrike_best', bestScore);
+  }
+
+  document.getElementById('final-score').textContent = score;
+  document.getElementById('best-score-display').textContent = bestScore;
+  document.getElementById('hs-val').textContent = bestScore;
+  document.getElementById('gameover-screen').classList.remove('hidden');
+}
+
+// 파티클 생성
+function spawnParticles(x, y, color) {
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 / 12) * i + Math.random() * 0.5;
+    const speed = 3 + Math.random() * 6;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      decay: 0.03 + Math.random() * 0.03,
+      size: 3 + Math.random() * 4,
+      color,
+    });
+  }
+}
+
+// 콤보 표시
+function showCombo(c) {
+  if (c < 2) return;
+  const el = document.getElementById('combo-display');
+  el.textContent = `${c} COMBO!!`;
+  el.style.opacity = '1';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.opacity = '0'; }, 1000);
+}
+
+// 레벨업 배너
+let prevLevel = 0;
+function checkLevelUp() {
+  const lv = LEVELS.findIndex(l => score >= l.minScore);
+  if (lv > prevLevel) {
+    prevLevel = lv;
+    const banner = document.getElementById('level-banner');
+    banner.classList.remove('show');
+    void banner.offsetWidth;
+    banner.classList.add('show');
+  }
+}
+
+// 메인 게임 루프
+function gameLoop() {
+  if (gameState !== 'playing') return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const now = Date.now();
+  const lv = getLevel();
+  const palmRadius = lv.size * 0.9;
+
+  // 타겟 업데이트 & 그리기
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const t = targets[i];
+    const elapsed = now - t.born;
+    const progress = elapsed / t.lifetime;
+
+    if (t.hit) {
+      // 히트 애니메이션
+      const hp = (now - t.hitTime) / 300;
+      if (hp > 1) { targets.splice(i, 1); continue; }
+      drawTarget(t, 1 - hp, true);
+      continue;
+    }
+
+    if (progress >= 1) {
+      // 시간 초과 → 목숨 차감
+      targets.splice(i, 1);
+      loseLife();
+      combo = 0;
+      continue;
+    }
+
+    // 손바닥 충돌 체크
+    const dist = Math.hypot(palmX - t.x, palmY - t.y);
+    if (dist < palmRadius + t.size && handDetected) {
+      t.hit = true;
+      t.hitTime = now;
+      score++;
+      combo++;
+      checkLevelUp();
+      spawnParticles(t.x, t.y, '#00ffcc');
+      showCombo(combo);
+      updateHUD();
+      spawnTarget(); // 즉시 새 타겟
+      continue;
+    }
+
+    drawTarget(t, progress, false);
+  }
+
+  // 파티클
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.2;
+    p.life -= p.decay;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // 손바닥 커서
+  if (handDetected) {
+    drawPalmCursor(palmX, palmY, palmRadius);
+  }
+
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+function drawTarget(t, progress, isHit) {
+  const now = Date.now();
+  const elapsed = now - t.born;
+  const remaining = 1 - progress;
+  const pulse = Math.sin(elapsed * 0.005 + t.pulse) * 0.1 + 1;
+
+  ctx.save();
+  ctx.translate(t.x, t.y);
+
+  if (isHit) {
+    const hp = (now - t.hitTime) / 300;
+    ctx.scale(1 + hp * 0.5, 1 + hp * 0.5);
+    ctx.globalAlpha = 1 - hp;
+  }
+
+  // 타이머 링 (남은 시간 표시)
+  const angle = -Math.PI / 2;
+  const endAngle = angle + (Math.PI * 2 * remaining);
+
+  // 배경 원
+  ctx.beginPath();
+  ctx.arc(0, 0, t.size, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(0,255,204,${0.05 + remaining * 0.08})`;
+  ctx.fill();
+
+  // 테두리
+  ctx.beginPath();
+  ctx.arc(0, 0, t.size, 0, Math.PI * 2);
+  const alpha = 0.3 + remaining * 0.4;
+  ctx.strokeStyle = `rgba(0,255,204,${alpha})`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 타이머 아크 (남은 시간)
+  ctx.beginPath();
+  ctx.arc(0, 0, t.size, angle, endAngle);
+  const r = Math.floor(255 * (1 - remaining));
+  const g = Math.floor(255 * remaining);
+  ctx.strokeStyle = `rgb(${r},${g},100)`;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // 내부 십자선
+  ctx.strokeStyle = `rgba(0,255,204,${remaining * 0.5})`;
+  ctx.lineWidth = 1;
+  const cr = t.size * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(-cr, 0); ctx.lineTo(cr, 0);
+  ctx.moveTo(0, -cr); ctx.lineTo(0, cr);
+  ctx.stroke();
+
+  // 중앙 점
+  ctx.beginPath();
+  ctx.arc(0, 0, 4 * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(0,255,204,${remaining})`;
+  ctx.fill();
+
+  // 크기 작을수록 위험 표시
+  if (t.size < 45 && remaining < 0.4) {
+    ctx.strokeStyle = `rgba(255,0,110,${(0.4 - remaining) * 3})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, t.size + 6, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawPalmCursor(x, y, r) {
+  const now = Date.now();
+  const pulse = Math.sin(now * 0.005) * 0.1 + 1;
+
+  ctx.save();
+
+  // 외부 링
+  ctx.beginPath();
+  ctx.arc(x, y, r * pulse, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(0,255,204,0.4)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 내부 채움
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,255,204,0.08)';
+  ctx.fill();
+
+  // 중앙 십자
+  ctx.strokeStyle = 'rgba(0,255,204,0.6)';
+  ctx.lineWidth = 1.5;
+  const cl = 14;
+  ctx.beginPath();
+  ctx.moveTo(x - cl, y); ctx.lineTo(x + cl, y);
+  ctx.moveTo(x, y - cl); ctx.lineTo(x, y + cl);
+  ctx.stroke();
+
+  ctx.restore();
+}
+</script>
+</body>
+</html>
